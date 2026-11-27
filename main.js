@@ -1,0 +1,263 @@
+// First-person walk through the building. Everything heavy (model, baked light, collision maps) comes from
+// dental_clinic/web_export.py; this file only loads it, moves the camera and blends day light with lamp light.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+const A = './assets/';
+const $ = id => document.getElementById(id);
+const meta = await (await fetch(A + 'meta.json')).json();
+const { stair: ST, levels: LV, fh: FH, map: MAP } = meta;
+const NAMES = ['Ground floor · Parking', '2nd floor · Dental clinic', '3rd floor · Dental supplier office'];
+
+// tuning: how strongly each baked light shows, and what "night" leaves of the daylight
+const K_DAY = 1.0, K_LAMP = 0.5, NIGHT = new THREE.Color(0.012, 0.018, 0.035), WALK = 1.25, RUN = 2.6, RADIUS = 0.2;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(54, 1, 0.05, 600);      // the video's 20 mm lens at 16:9
+camera.rotation.order = 'YXZ';
+
+// ── light state: day 0..1 and lamps 0..1, eased; every material reads these shared uniforms ──
+const light = { day: 1, lamp: 1, dayT: 1, lampT: 1 };
+const uDay = { value: new THREE.Color() }, uLamp = { value: new THREE.Color() };
+const glow = [], items = [], floorOf = { G: 0, 2: 1, 3: 2 };
+
+const texLoader = new THREE.TextureLoader();
+function dataTex(name) {
+  const t = texLoader.load(A + name);
+  t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+const LM_CHUNK = THREE.ShaderChunk.lights_fragment_maps
+  .replace('vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;',
+    'vec3 lampTexel = texture2D( lampMap, vLightMapUv ).rgb;\n vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapTexel.rgb * uDayK + lampTexel * lampTexel * uLampK;')
+  .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '');
+const PROBE_CHUNK = THREE.ShaderChunk.lights_fragment_maps
+  .replace('iblIrradiance += getIBLIrradiance( geometryNormal );',
+    'float upN = inverseTransformDirection( geometryNormal, viewMatrix ).y;\n iblIrradiance += mix( uSide, uTop, clamp( upN, 0.0, 1.0 ) ) * mix( 0.6, 1.0, clamp( upN + 1.0, 0.0, 1.0 ) );');
+
+function fixedMaterial(m, group) {                 // walls, floors, ceilings: light comes from the two baked maps
+  m = m.clone();
+  const r = meta.lm[group];
+  m.lightMap = dataTex(`lm_${group}_day.webp`);
+  const lamp = dataTex(`lm_${group}_lamp.webp`);
+  const kd = { value: new THREE.Color() }, kl = { value: new THREE.Color() };
+  m.userData.sync = () => { kd.value.copy(uDay.value).multiplyScalar(r.day * Math.PI); kl.value.copy(uLamp.value).multiplyScalar(r.lamp * Math.PI); };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { lampMap: { value: lamp }, uDayK: kd, uLampK: kl });
+    s.fragmentShader = 'uniform sampler2D lampMap;\nuniform vec3 uDayK;\nuniform vec3 uLampK;\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', LM_CHUNK);
+  };
+  m.customProgramCacheKey = () => 'fixed';
+  return m;
+}
+function itemMaterial(m, o) {                      // furniture: the light measured above and beside the piece
+  m = m.clone();
+  const top = { value: new THREE.Color() }, side = { value: new THREE.Color() };
+  const [d, l] = [o.userData.pd || [.3, .3, .3, .2, .2, .2], o.userData.pl || [0, 0, 0, 0, 0, 0]];
+  const mixTo = (u, i) => u.value.setRGB(
+    (d[i] * uDay.value.r + l[i] * uLamp.value.r) * Math.PI, (d[i + 1] * uDay.value.g + l[i + 1] * uLamp.value.g) * Math.PI, (d[i + 2] * uDay.value.b + l[i + 2] * uLamp.value.b) * Math.PI);
+  m.userData.sync = () => { mixTo(top, 0); mixTo(side, 3); };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uTop: top, uSide: side });
+    s.fragmentShader = 'uniform vec3 uTop;\nuniform vec3 uSide;\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', PROBE_CHUNK);
+  };
+  m.customProgramCacheKey = () => 'item';
+  return m;
+}
+const synced = [];
+function prepare(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    let n = o; while (n && !n.userData.kind) n = n.parent;          // a multi-material mesh arrives as a group of parts
+    const kind = n ? n.userData.kind : 'sign', src = n || o;
+    const one = m => {
+      if (m.transparent && m.map) { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }     // leaves
+      if (kind === 'fixed') m = fixedMaterial(m, src.userData.lm);
+      else if (kind === 'item') m = itemMaterial(m, src);
+      else m = m.clone();
+      if (m.transparent) m.depthWrite = false;
+      if (m.userData.sync) synced.push(m);
+      if (m.emissiveIntensity > 0 && /led|sign|lamp/.test(m.name)) glow.push([m, m.emissiveIntensity]);
+      return m;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    o.frustumCulled = true;
+    if (kind === 'item' && !items.includes(src)) items.push(src);
+  });
+}
+
+// ── collision: one bitmap per floor (white = something between 0.25 and 1.9 m), stairs by formula ──
+const grids = {};
+async function loadGrid(k) {
+  const img = await createImageBitmap(await (await fetch(`${A}col_${k}.png`)).blob());
+  const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, img.width, img.height).data, a = new Uint8Array(img.width * img.height);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4] > 127 ? 1 : 0;
+  grids[k] = a;
+}
+const cell = MAP.size / MAP.px;
+function solid(f, x, s) {                          // plan coordinates: x east, s south
+  const j = Math.floor((x - MAP.x0) / cell), i = Math.floor((-s - MAP.y0) / cell);
+  if (i < 0 || j < 0 || i >= MAP.px || j >= MAP.px) return true;
+  if (x >= ST.x0 - 0.06 && x <= ST.xe && s >= ST.nf[0] && s <= ST.sf[1]) return false;      // the stair well is handled in tryMove
+  return grids[meta.floors[f]][(MAP.px - 1 - i) * MAP.px + j] === 1;
+}
+function blocked(f, x, s) {
+  if (solid(f, x, s)) return true;
+  for (let a = 0; a < 8; a++) if (solid(f, x + Math.cos(a * Math.PI / 4) * RADIUS, s + Math.sin(a * Math.PI / 4) * RADIUS)) return true;
+  return false;
+}
+const ZL = ST.riser * (ST.n + 1), MID = (ST.nf[1] + ST.sf[0]) / 2;
+const me = { x: meta.start.x, s: meta.start.s, f: 0, well: false, base: 0, yaw: meta.start.yaw, pitch: 0, z: LV[0] + meta.eye };
+function stairHeight(x, s) {                       // height above the lower floor, inside the stair well
+  if (x >= ST.xl) return ZL;
+  const t = (s > MID ? x - ST.x0 : ST.xl - x) / ST.run * ST.riser + ST.riser * 0.6;
+  return s > MID ? Math.min(t, ZL) : Math.min(ZL + t, FH);
+}
+function tryMove(x, s) {
+  const r = RADIUS + 0.03;
+  if (me.well) {
+    if (x < ST.x0) {                               // stepping off: south flight ends on the lower floor, north on the upper
+      const f = me.s > MID ? me.base : me.base + 1;
+      if (blocked(f, x, s)) return false;
+      me.well = false; me.f = f;
+    } else {
+      if (x > ST.xe - r || s < ST.nf[0] + r || s > ST.sf[1] - r) return false;
+      if (x < ST.xl && Math.abs(s - MID) < 0.05 + r) return false;          // the glass between the two flights
+      if (x < ST.xl && me.x < ST.xl && (s > MID) !== (me.s > MID)) return false;
+    }
+  } else if (x >= ST.x0 && me.x < ST.x0 && s > ST.nf[0] && s < ST.sf[1]) {
+    const south = s > MID;
+    if (south ? me.f >= 2 : me.f < 1) return false;                         // no stair up from the top floor, none down from the ground
+    if (s < ST.nf[0] + r || s > ST.sf[1] - r || Math.abs(s - MID) < 0.05 + r) return false;
+    me.well = true; me.base = south ? me.f : me.f - 1;
+  } else if (blocked(me.f, x, s)) return false;
+  me.x = x; me.s = s;
+  return true;
+}
+function teleport(f) { Object.assign(me, { x: meta.spawn.x, s: meta.spawn.s, f, well: false, yaw: Math.PI / 2, pitch: 0 }); me.z = LV[f] + meta.eye; envDirty = true; }
+
+// ── controls ──
+const keys = new Set();
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'Digit1') teleport(0); if (e.code === 'Digit2') teleport(1); if (e.code === 'Digit3') teleport(2);
+  if (e.code === 'KeyN') setDay(light.dayT < 0.5); if (e.code === 'KeyL') setLamps(light.lampT < 0.5);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const canvas = renderer.domElement;
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  me.yaw -= e.movementX * 0.0022;
+  me.pitch = Math.max(-1.3, Math.min(1.3, me.pitch - e.movementY * 0.0022));
+});
+document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement === canvas ? 'none' : 'flex'; });
+canvas.addEventListener('click', () => canvas.requestPointerLock());
+$('start').addEventListener('click', () => { if (!$('go').disabled) canvas.requestPointerLock(); });
+function setDay(on) { light.dayT = on ? 1 : 0; $('bDay').textContent = on ? 'Day' : 'Night'; $('bDay').classList.toggle('on', on); }
+function setLamps(on) { light.lampT = on ? 1 : 0; $('bLights').textContent = on ? 'Lights on' : 'Lights off'; $('bLights').classList.toggle('on', on); }
+$('bDay').onclick = () => setDay(light.dayT < 0.5);
+$('bLights').onclick = () => setLamps(light.lampT < 0.5);
+$('bG').onclick = () => teleport(0); $('b2').onclick = () => teleport(1); $('b3').onclick = () => teleport(2);
+$('bCredits').onclick = () => { const c = $('credits'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
+$('credits').innerHTML = '<b>3D models</b><br>' + meta.credits.map(c => `${c.title} — ${c.author} (${c.licence})`).join('<br>') +
+  '<br><br>Textures, plants, sky: Poly Haven (CC0). Built with three.js (MIT).';
+setDay(true); setLamps(true);
+
+// ── sky and reflections ──
+const sky = texLoader.load(A + 'sky.jpg');
+sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace;
+scene.background = sky;
+const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+const cubeCam = new THREE.CubeCamera(0.1, 300, cubeRT);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envDirty = true, envAt = new THREE.Vector3(1e9, 0, 0), envRT = null;
+function updateEnv() {                             // reflections show the room the visitor is standing in
+  cubeCam.position.copy(camera.position);
+  const tm = renderer.toneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
+  cubeCam.update(renderer, scene);
+  renderer.toneMapping = tm;
+  const next = pmrem.fromCubemap(cubeRT.texture);
+  scene.environment = next.texture;
+  if (envRT) envRT.dispose();
+  envRT = next; envAt.copy(camera.position); envDirty = false;
+}
+
+// ── exposure follows what the visitor sees, like an eye: a daylit room with the lamps off is still readable ──
+const meterRT = new THREE.WebGLRenderTarget(32, 18, { type: THREE.FloatType }), meterBuf = new Float32Array(32 * 18 * 4);
+const KEY = 0.32, EXPO = [0.75, 5.0];
+let exposureT = 1, tick = 0;
+function meter() {
+  renderer.setRenderTarget(meterRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(meterRT, 0, 0, 32, 18, meterBuf);
+  let sum = 0;
+  for (let i = 0; i < meterBuf.length; i += 4) sum += Math.log(0.2126 * meterBuf[i] + 0.7152 * meterBuf[i + 1] + 0.0722 * meterBuf[i + 2] + 1e-3);
+  light.seen = Math.exp(sum / (32 * 18));
+  exposureT = Math.min(EXPO[1], Math.max(EXPO[0], KEY / light.seen));
+}
+
+function syncLight() {
+  uDay.value.setScalar(K_DAY * light.day).lerp(NIGHT, 1 - light.day);
+  uLamp.value.setRGB(K_LAMP * light.lamp, K_LAMP * light.lamp, K_LAMP * light.lamp);
+  for (const m of synced) m.userData.sync();
+  for (const [m, e] of glow) m.emissiveIntensity = e * light.lamp;
+  scene.backgroundIntensity = 0.03 + 0.97 * light.day;
+}
+
+// ── load ──
+const draco = new DRACOLoader().setDecoderPath('./vendor/addons/libs/draco/gltf/');
+const gltf = await new Promise((res, rej) => new GLTFLoader().setDRACOLoader(draco).load(A + 'building.glb', res,
+  e => { if (e.total) $('go').textContent = `Loading… ${Math.round(e.loaded / e.total * 100)}%`; }, rej));
+prepare(gltf.scene);
+scene.add(gltf.scene);
+await Promise.all(meta.floors.map(loadGrid));
+syncLight();
+$('go').disabled = false; $('go').textContent = 'Click to walk';
+window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera };    // for testing from the console
+
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function outdoors() { return me.f === 0 && !me.well && (me.x < 0 || me.x > 12 || me.s < 0 || me.s > 27.45 || (me.x > 7 && me.s > 13.5)); }
+let last = performance.now(), shown = '';
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  if (fwd || side) {
+    const v = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK) * dt / Math.hypot(fwd, side);
+    const dx = (-Math.sin(me.yaw) * fwd + Math.cos(me.yaw) * side) * v, ds = (-Math.cos(me.yaw) * fwd - Math.sin(me.yaw) * side) * v;
+    if (!tryMove(me.x + dx, me.s + ds)) { if (!tryMove(me.x + dx, me.s)) tryMove(me.x, me.s + ds); }      // slide along walls
+  }
+  const target = (me.well ? LV[me.base] + stairHeight(me.x, me.s) : LV[me.f]) + meta.eye;
+  me.z += (target - me.z) * Math.min(1, dt * 10);
+  camera.position.set(me.x, me.z, me.s);
+  camera.rotation.set(me.pitch, me.yaw, 0);
+
+  const moving = Math.abs(light.day - light.dayT) + Math.abs(light.lamp - light.lampT) > 1e-3;
+  if (moving) {
+    light.day += Math.sign(light.dayT - light.day) * Math.min(Math.abs(light.dayT - light.day), dt / 1.2);
+    light.lamp += Math.sign(light.lampT - light.lamp) * Math.min(Math.abs(light.lampT - light.lamp), dt / 0.5);
+    syncLight(); envDirty = true;
+  }
+  const all = outdoors(), near = me.well ? [me.base, me.base + 1] : [me.f];
+  for (const o of items) { const f = o.userData.floor; o.visible = all || f === 'out' || near.includes(floorOf[f]); }
+  if ((envDirty && !moving) || camera.position.distanceTo(envAt) > 5) updateEnv();
+  if (tick++ % 12 === 0) meter();
+  renderer.toneMappingExposure += (exposureT - renderer.toneMappingExposure) * Math.min(1, dt * 2.5);
+  renderer.render(scene, camera);
+
+  const fl = me.well ? (stairHeight(me.x, me.s) > FH / 2 ? me.base + 1 : me.base) : me.f;
+  let best = meta.rects.find(r => floorOf[r.f] === fl && me.x >= r.x0 && me.x <= r.x1 && me.s >= r.s0 && me.s <= r.s1), bd = 5;
+  if (!best) for (const r of meta.rooms) if (floorOf[r.f] === fl) { const d = (r.x - me.x) ** 2 + (r.s - me.s) ** 2; if (d < bd) { bd = d; best = r; } }
+  const text = (me.well ? 'STAIRS' : all ? 'OUTSIDE' : best ? `${best.label} ${best.area}` : '') + '|' + NAMES[fl];
+  if (text !== shown) { shown = text; [$('room').textContent, $('floor').textContent] = text.split('|'); }
+});

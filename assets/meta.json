@@ -1,0 +1,740 @@
+{
+ "levels": [
+  0.0,
+  3.2,
+  6.4
+ ],
+ "floors": [
+  "G",
+  "2",
+  "3"
+ ],
+ "eye": 1.6,
+ "fh": 3.2,
+ "map": {
+  "x0": -24.0,
+  "y0": -50.0,
+  "size": 60.0,
+  "px": 1200
+ },
+ "ground": {
+  "cx": 6.0,
+  "cy": -14.0,
+  "size": 140.0,
+  "z": -0.028,
+  "res": 256
+ },
+ "lm": {
+  "G": {
+   "day": 1.3241,
+   "lamp": 2.5167
+  },
+  "2": {
+   "day": 1.2336,
+   "lamp": 7.1072
+  },
+  "3": {
+   "day": 1.3173,
+   "lamp": 6.6871
+  },
+  "Site": {
+   "day": 2.0231,
+   "lamp": 1.1222
+  },
+  "Ground": {
+   "day": 2.0337,
+   "lamp": 0.1275
+  }
+ },
+ "stair": {
+  "x0": 8.18,
+  "run": 0.28,
+  "n": 9,
+  "riser": 0.16,
+  "xl": 10.7,
+  "xe": 11.82,
+  "nf": [
+   11.1,
+   12.16
+  ],
+  "sf": [
+   12.26,
+   13.32
+  ]
+ },
+ "spawn": {
+  "x": 7.6,
+  "s": 12.2
+ },
+ "start": {
+  "x": 3.5,
+  "s": 33.45,
+  "yaw": 0.0
+ },
+ "rooms": [
+  {
+   "f": "G",
+   "label": "ELEVATOR",
+   "area": "\u2248 4 sqm",
+   "x": 8.05,
+   "s": 10.0
+  },
+  {
+   "f": "G",
+   "label": "P1",
+   "area": "",
+   "x": 1.5,
+   "s": 2.85
+  },
+  {
+   "f": "G",
+   "label": "P2",
+   "area": "",
+   "x": 3.9,
+   "s": 2.85
+  },
+  {
+   "f": "G",
+   "label": "P3",
+   "area": "",
+   "x": 6.3,
+   "s": 2.85
+  },
+  {
+   "f": "G",
+   "label": "P4",
+   "area": "",
+   "x": 8.7,
+   "s": 2.85
+  },
+  {
+   "f": "G",
+   "label": "P5",
+   "area": "",
+   "x": 1.35,
+   "s": 17.8
+  },
+  {
+   "f": "G",
+   "label": "P6",
+   "area": "",
+   "x": 1.35,
+   "s": 23.3
+  },
+  {
+   "f": "G",
+   "label": "MANEUVERING AREA",
+   "area": "",
+   "x": 4.6,
+   "s": 7.0
+  },
+  {
+   "f": "G",
+   "label": "PEDESTRIAN ACCESS (PATH)",
+   "area": "",
+   "x": 10.9,
+   "s": 4.4
+  },
+  {
+   "f": "G",
+   "label": "4.5 m CLEAR DRIVEWAY",
+   "area": "(4,500 mm)",
+   "x": 4.75,
+   "s": 19.8
+  },
+  {
+   "f": "G",
+   "label": "STAIRS (UP)",
+   "area": "2,500 mm",
+   "x": 9.4,
+   "s": 12.21
+  },
+  {
+   "f": "2",
+   "label": "ELEVATOR",
+   "area": "\u2248 4 sqm",
+   "x": 8.05,
+   "s": 10.0
+  },
+  {
+   "f": "2",
+   "label": "WAITING LOUNGE",
+   "area": "\u2248 35 sqm with reception",
+   "x": 3.5,
+   "s": 2.34
+  },
+  {
+   "f": "2",
+   "label": "RECEPTION",
+   "area": "",
+   "x": 9.32,
+   "s": 2.34
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 1",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 5.81
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 2",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 8.33
+  },
+  {
+   "f": "2",
+   "label": "X-RAY / CBCT",
+   "area": "\u2248 10 sqm",
+   "x": 2.5,
+   "s": 10.77
+  },
+  {
+   "f": "2",
+   "label": "STERILIZATION",
+   "area": "\u2248 10 sqm",
+   "x": 2.5,
+   "s": 13.14
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 3",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 15.58
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 4",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 18.1
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 5",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 20.62
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 6",
+   "area": "\u2248 12 sqm",
+   "x": 2.5,
+   "s": 23.14
+  },
+  {
+   "f": "2",
+   "label": "CONSULTATION",
+   "area": "\u2248 10 sqm",
+   "x": 9.41,
+   "s": 5.78
+  },
+  {
+   "f": "2",
+   "label": "PATIENT WC (ACCESSIBLE)",
+   "area": "\u2248 7 sqm",
+   "x": 9.41,
+   "s": 7.97
+  },
+  {
+   "f": "2",
+   "label": "STAFF PANTRY / STAFF WC",
+   "area": "\u2248 9 sqm",
+   "x": 2.04,
+   "s": 25.86
+  },
+  {
+   "f": "2",
+   "label": "UTILITY / STORAGE",
+   "area": "\u2248 5 sqm",
+   "x": 5.41,
+   "s": 26.41
+  },
+  {
+   "f": "2",
+   "label": "STAIRS UP / DN",
+   "area": "2,500 mm",
+   "x": 9.4,
+   "s": 12.21
+  },
+  {
+   "f": "3",
+   "label": "ELEVATOR",
+   "area": "\u2248 4 sqm",
+   "x": 8.05,
+   "s": 10.0
+  },
+  {
+   "f": "3",
+   "label": "CEO OFFICE",
+   "area": "\u2248 20 sqm",
+   "x": 2.99,
+   "s": 2.34
+  },
+  {
+   "f": "3",
+   "label": "COO OFFICE",
+   "area": "\u2248 20 sqm",
+   "x": 8.86,
+   "s": 2.34
+  },
+  {
+   "f": "3",
+   "label": "BOARDROOM / CONFERENCE",
+   "area": "\u2248 18 sqm",
+   "x": 2.5,
+   "s": 6.22
+  },
+  {
+   "f": "3",
+   "label": "SALES TEAM (8 WORKSTATIONS)",
+   "area": "\u2248 28 sqm",
+   "x": 2.5,
+   "s": 10.5
+  },
+  {
+   "f": "3",
+   "label": "MARKETING TEAM (6 WORKSTATIONS)",
+   "area": "\u2248 22 sqm",
+   "x": 2.5,
+   "s": 15.15
+  },
+  {
+   "f": "3",
+   "label": "SALES MANAGER",
+   "area": "\u2248 9 sqm",
+   "x": 1.32,
+   "s": 18.88
+  },
+  {
+   "f": "3",
+   "label": "MARKETING MANAGER",
+   "area": "\u2248 9 sqm",
+   "x": 3.69,
+   "s": 18.88
+  },
+  {
+   "f": "3",
+   "label": "MEETING ROOM",
+   "area": "\u2248 12 sqm",
+   "x": 1.32,
+   "s": 22.48
+  },
+  {
+   "f": "3",
+   "label": "PANTRY / LOUNGE",
+   "area": "\u2248 12 sqm",
+   "x": 3.69,
+   "s": 22.48
+  },
+  {
+   "f": "3",
+   "label": "STORAGE / INVENTORY",
+   "area": "\u2248 8 sqm",
+   "x": 1.54,
+   "s": 25.86
+  },
+  {
+   "f": "3",
+   "label": "IT / SERVER",
+   "area": "\u2248 5 sqm",
+   "x": 3.91,
+   "s": 26.41
+  },
+  {
+   "f": "3",
+   "label": "WC",
+   "area": "\u2248 5 sqm",
+   "x": 5.87,
+   "s": 26.41
+  },
+  {
+   "f": "3",
+   "label": "EXECUTIVE ASSISTANT / ADMIN",
+   "area": "\u2248 10 sqm",
+   "x": 9.41,
+   "s": 5.78
+  },
+  {
+   "f": "3",
+   "label": "LIFT LOBBY",
+   "area": "",
+   "x": 9.41,
+   "s": 7.97
+  }
+ ],
+ "rects": [
+  {
+   "f": "2",
+   "label": "WAITING LOUNGE",
+   "area": "\u2248 35 sqm with reception",
+   "x0": 0.18,
+   "s0": 0.18,
+   "x1": 6.82,
+   "s1": 4.5
+  },
+  {
+   "f": "2",
+   "label": "RECEPTION",
+   "area": "",
+   "x0": 6.82,
+   "s0": 0.18,
+   "x1": 11.82,
+   "s1": 4.5
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 1",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 4.6,
+   "x1": 4.82,
+   "s1": 7.02
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 2",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 7.12,
+   "x1": 4.82,
+   "s1": 9.54
+  },
+  {
+   "f": "2",
+   "label": "X-RAY / CBCT",
+   "area": "\u2248 10 sqm",
+   "x0": 0.18,
+   "s0": 9.64,
+   "x1": 4.82,
+   "s1": 11.9
+  },
+  {
+   "f": "2",
+   "label": "STERILIZATION",
+   "area": "\u2248 10 sqm",
+   "x0": 0.18,
+   "s0": 12.01,
+   "x1": 4.82,
+   "s1": 14.27
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 3",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 14.37,
+   "x1": 4.82,
+   "s1": 16.79
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 4",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 16.89,
+   "x1": 4.82,
+   "s1": 19.31
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 5",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 19.41,
+   "x1": 4.82,
+   "s1": 21.83
+  },
+  {
+   "f": "2",
+   "label": "OPERATORY 6",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 21.93,
+   "x1": 4.82,
+   "s1": 24.35
+  },
+  {
+   "f": "2",
+   "label": "CONSULTATION",
+   "area": "\u2248 10 sqm",
+   "x0": 7.0,
+   "s0": 4.6,
+   "x1": 11.82,
+   "s1": 6.95
+  },
+  {
+   "f": "2",
+   "label": "PATIENT WC (ACCESSIBLE)",
+   "area": "\u2248 7 sqm",
+   "x0": 7.0,
+   "s0": 7.05,
+   "x1": 11.82,
+   "s1": 8.9
+  },
+  {
+   "f": "2",
+   "label": "STAFF PANTRY / STAFF WC",
+   "area": "\u2248 9 sqm",
+   "x0": 0.18,
+   "s0": 24.45,
+   "x1": 3.9,
+   "s1": 27.27
+  },
+  {
+   "f": "2",
+   "label": "UTILITY / STORAGE",
+   "area": "\u2248 5 sqm",
+   "x0": 4.0,
+   "s0": 25.55,
+   "x1": 6.82,
+   "s1": 27.27
+  },
+  {
+   "f": "3",
+   "label": "CEO OFFICE",
+   "area": "\u2248 20 sqm",
+   "x0": 0.18,
+   "s0": 0.18,
+   "x1": 5.8,
+   "s1": 4.5
+  },
+  {
+   "f": "3",
+   "label": "COO OFFICE",
+   "area": "\u2248 20 sqm",
+   "x0": 5.9,
+   "s0": 0.18,
+   "x1": 11.82,
+   "s1": 4.5
+  },
+  {
+   "f": "3",
+   "label": "BOARDROOM / CONFERENCE",
+   "area": "\u2248 18 sqm",
+   "x0": 0.18,
+   "s0": 4.6,
+   "x1": 4.82,
+   "s1": 7.85
+  },
+  {
+   "f": "3",
+   "label": "SALES TEAM (8 WORKSTATIONS)",
+   "area": "\u2248 28 sqm",
+   "x0": 0.18,
+   "s0": 7.95,
+   "x1": 4.82,
+   "s1": 13.05
+  },
+  {
+   "f": "3",
+   "label": "MARKETING TEAM (6 WORKSTATIONS)",
+   "area": "\u2248 22 sqm",
+   "x0": 0.18,
+   "s0": 13.15,
+   "x1": 4.82,
+   "s1": 17.15
+  },
+  {
+   "f": "3",
+   "label": "SALES MANAGER",
+   "area": "\u2248 9 sqm",
+   "x0": 0.18,
+   "s0": 17.25,
+   "x1": 2.45,
+   "s1": 20.5
+  },
+  {
+   "f": "3",
+   "label": "MARKETING MANAGER",
+   "area": "\u2248 9 sqm",
+   "x0": 2.55,
+   "s0": 17.25,
+   "x1": 4.82,
+   "s1": 20.5
+  },
+  {
+   "f": "3",
+   "label": "MEETING ROOM",
+   "area": "\u2248 12 sqm",
+   "x0": 0.18,
+   "s0": 20.6,
+   "x1": 2.45,
+   "s1": 24.35
+  },
+  {
+   "f": "3",
+   "label": "PANTRY / LOUNGE",
+   "area": "\u2248 12 sqm",
+   "x0": 2.55,
+   "s0": 20.6,
+   "x1": 4.82,
+   "s1": 24.35
+  },
+  {
+   "f": "3",
+   "label": "STORAGE / INVENTORY",
+   "area": "\u2248 8 sqm",
+   "x0": 0.18,
+   "s0": 24.45,
+   "x1": 2.9,
+   "s1": 27.27
+  },
+  {
+   "f": "3",
+   "label": "IT / SERVER",
+   "area": "\u2248 5 sqm",
+   "x0": 3.0,
+   "s0": 25.55,
+   "x1": 4.82,
+   "s1": 27.27
+  },
+  {
+   "f": "3",
+   "label": "WC",
+   "area": "\u2248 5 sqm",
+   "x0": 4.92,
+   "s0": 25.55,
+   "x1": 6.82,
+   "s1": 27.27
+  },
+  {
+   "f": "3",
+   "label": "EXECUTIVE ASSISTANT / ADMIN",
+   "area": "\u2248 10 sqm",
+   "x0": 7.0,
+   "s0": 4.6,
+   "x1": 11.82,
+   "s1": 6.95
+  },
+  {
+   "f": "3",
+   "label": "LIFT LOBBY",
+   "area": "",
+   "x0": 7.0,
+   "s0": 7.05,
+   "x1": 11.82,
+   "s1": 8.9
+  }
+ ],
+ "credits": [
+  {
+   "title": "Dental Chair",
+   "author": "neilken",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Generic Sedan Car",
+   "author": "assetfactory",
+   "licence": "Sketchfab Free Standard"
+  },
+  {
+   "title": "Generic Sedan Car",
+   "author": "mmcworks",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Office Chair",
+   "author": "nokillnando",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Office Chair",
+   "author": "artvolodskikh",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Modern Sofa",
+   "author": "3dimentionalben",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Curved Modern WC CC Open",
+   "author": "attilakozma",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Wellworth Washbasin/Sink",
+   "author": "5Life",
+   "licence": "CC Attribution-ShareAlike"
+  },
+  {
+   "title": "Refrigerator 3D Model - Kitchen Appliance",
+   "author": "tesnimebensalah",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Microwave Oven",
+   "author": "Mustafa97",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Italian Coffee Machine",
+   "author": "Kirill1991",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Modern Wood Executive Desk",
+   "author": "johnnyp",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Office Desk 140x60",
+   "author": "AleixoAlonso",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Conference Table - rectangular 6m",
+   "author": "mozillareality",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Mid Century Teak Sideboard Credenza",
+   "author": "calebkung",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Open back bookcase",
+   "author": "boglarka4",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Data center rack",
+   "author": "NodeStar",
+   "licence": "Sketchfab Free Standard"
+  },
+  {
+   "title": "Doctor Stool.obj",
+   "author": "krio302",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "Desktop Computer",
+   "author": "tylerhalterman",
+   "licence": "CC Attribution"
+  },
+  {
+   "title": "SIMPLE ROUND TABLE OBJ",
+   "author": "sinnervoncrawsz",
+   "licence": "CC Attribution"
+  }
+ ],
+ "reach": {
+  "G": [
+   3404.1,
+   true
+  ],
+  "2": [
+   86.2,
+   false
+  ],
+  "3": [
+   79.2,
+   false
+  ]
+ }
+}

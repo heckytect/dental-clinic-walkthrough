@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dental Clinic Building — Walkthrough</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; color: #ede6da;
+               font: 14px/1.4 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
+  canvas { display: block; }
+  .panel { position: fixed; background: rgba(20, 17, 15, .84); border-radius: 6px; padding: 10px 14px; }
+  #place { left: 16px; bottom: 16px; min-width: 220px; border-left: 3px solid #d9a968; border-radius: 0 6px 6px 0; }
+  #place b { display: block; font-size: 15px; letter-spacing: .06em; }
+  #place span { color: #b9b0a2; font-size: 12px; }
+  #bar { right: 16px; top: 16px; display: flex; gap: 6px; align-items: center; }
+  button { font: inherit; color: inherit; background: #2c2622; border: 1px solid #4a4039; border-radius: 4px; padding: 6px 11px; cursor: pointer; }
+  button:hover { background: #3a322c; }
+  button.on { background: #d9a968; border-color: #d9a968; color: #14110f; }
+  .sep { width: 1px; height: 22px; background: #4a4039; margin: 0 4px; }
+  #start { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; cursor: pointer; }
+  #start h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: .08em; }
+  #start p { margin: 0; color: #b9b0a2; }
+  #start kbd { background: #2c2622; border: 1px solid #4a4039; border-radius: 3px; padding: 1px 6px; color: #ede6da; }
+  #go { font-size: 16px; padding: 10px 26px; }
+  #dot { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .55); pointer-events: none; }
+  #credits { left: 16px; top: 16px; max-width: 420px; max-height: 70vh; overflow: auto; font-size: 12px; display: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+<div id="dot"></div>
+<div id="place" class="panel"><b id="room">&nbsp;</b><span id="floor"></span></div>
+<div id="bar" class="panel">
+  <button id="bG" title="Key 1">Ground</button><button id="b2" title="Key 2">2F Clinic</button><button id="b3" title="Key 3">3F Office</button>
+  <span class="sep"></span>
+  <button id="bDay" title="Key N">Day</button><button id="bLights" title="Key L">Lights on</button>
+  <span class="sep"></span>
+  <button id="bCredits">Credits</button>
+</div>
+<div id="credits" class="panel"></div>
+<div id="start" class="panel">
+  <h1>DENTAL CLINIC BUILDING</h1>
+  <p>Ground parking · 2F dental clinic · 3F dental supplier office</p>
+  <button id="go" disabled>Loading… 0%</button>
+  <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse look · <kbd>Shift</kbd> faster · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> floors · <kbd>N</kbd> day / night · <kbd>L</kbd> lights · <kbd>Esc</kbd> release mouse</p>
+  <p>The stairs work: walk up them. Design concept only — not for construction.</p>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
