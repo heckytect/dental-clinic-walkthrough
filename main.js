@@ -13,8 +13,10 @@ const NAMES = ['Ground floor · Parking', '2nd floor · Dental clinic', '3rd flo
 // tuning: how strongly each baked light shows, and what "night" leaves of the daylight
 const K_DAY = 1.0, K_LAMP = 0.5, NIGHT = new THREE.Color(0.012, 0.018, 0.035), WALK = 1.25, RUN = 2.6, RADIUS = 0.2;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+// Phones have a fraction of a laptop's graphics memory: smaller textures, no relief maps, one floor of furniture at a time.
+const PHONE = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: !PHONE, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.25 : 1.5));
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0;
 document.body.prepend(renderer.domElement);
@@ -28,9 +30,12 @@ const uDay = { value: new THREE.Color() }, uLamp = { value: new THREE.Color() };
 const glow = [], items = [], floorOf = { G: 0, 2: 1, 3: 2 };
 
 const texLoader = new THREE.TextureLoader();
-function dataTex(name) {
-  const t = texLoader.load(A + name);
-  t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace;
+function dataTex(name) {                           // a light map: plain numbers, no mip levels (a third less memory)
+  const t = new THREE.Texture();
+  t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  fetch(A + name).then(r => r.blob())
+    .then(b => createImageBitmap(b, PHONE ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' } : {}))
+    .then(im => { t.image = im; t.needsUpdate = true; envDirty = true; });
   return t;
 }
 const LM_CHUNK = THREE.ShaderChunk.lights_fragment_maps
@@ -76,6 +81,11 @@ function prepare(root) {
     let n = o; while (n && !n.userData.kind) n = n.parent;          // a multi-material mesh arrives as a group of parts
     const kind = n ? n.userData.kind : 'sign', src = n || o;
     const one = m => {
+      if (PHONE) for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) { m[k].image?.close?.(); m[k].dispose(); m[k] = null; }
+      if (PHONE && m.map && m.map.image instanceof HTMLImageElement && m.map.image.width > 512) {      // older Safari: shrink here
+        const c = document.createElement('canvas'); c.width = c.height = 512;
+        c.getContext('2d').drawImage(m.map.image, 0, 0, 512, 512); m.map.image = c; m.map.needsUpdate = true;
+      }
       if (m.transparent && m.map) { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; }     // leaves
       if (kind === 'fixed') m = fixedMaterial(m, src.userData.lm);
       else if (kind === 'item') m = itemMaterial(m, src);
@@ -159,8 +169,30 @@ document.addEventListener('mousemove', e => {
   me.pitch = Math.max(-1.3, Math.min(1.3, me.pitch - e.movementY * 0.0022));
 });
 document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement === canvas ? 'none' : 'flex'; });
-canvas.addEventListener('click', () => canvas.requestPointerLock());
-$('start').addEventListener('click', () => { if (!$('go').disabled) canvas.requestPointerLock(); });
+canvas.addEventListener('click', () => { if (!PHONE) canvas.requestPointerLock(); });
+$('start').addEventListener('click', () => { if ($('go').disabled) return; if (PHONE) $('start').style.display = 'none'; else canvas.requestPointerLock(); });
+// touch: left half of the screen is a walking stick, right half turns the head
+const stick = { id: null, x0: 0, y0: 0, fx: 0, fy: 0 }, look = { id: null, x: 0, y: 0 };
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.clientX < innerWidth / 2 && stick.id === null) Object.assign(stick, { id: t.identifier, x0: t.clientX, y0: t.clientY, fx: 0, fy: 0 });
+    else if (look.id === null) Object.assign(look, { id: t.identifier, x: t.clientX, y: t.clientY });
+  }
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === stick.id) { stick.fx = Math.max(-1, Math.min(1, (t.clientX - stick.x0) / 55)); stick.fy = Math.max(-1, Math.min(1, (stick.y0 - t.clientY) / 55)); }
+    if (t.identifier === look.id) {
+      me.yaw -= (t.clientX - look.x) * 0.005; me.pitch = Math.max(-1.3, Math.min(1.3, me.pitch - (t.clientY - look.y) * 0.005));
+      look.x = t.clientX; look.y = t.clientY;
+    }
+  }
+}, { passive: false });
+const lift = e => { for (const t of e.changedTouches) { if (t.identifier === stick.id) Object.assign(stick, { id: null, fx: 0, fy: 0 }); if (t.identifier === look.id) look.id = null; } };
+canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
+if (PHONE) $('keys').innerHTML = 'Left thumb: drag to walk · right thumb: drag to look around · buttons at the top change floor, day / night and lights';
 function setDay(on) { light.dayT = on ? 1 : 0; $('bDay').textContent = on ? 'Day' : 'Night'; $('bDay').classList.toggle('on', on); }
 function setLamps(on) { light.lampT = on ? 1 : 0; $('bLights').textContent = on ? 'Lights on' : 'Lights off'; $('bLights').classList.toggle('on', on); }
 $('bDay').onclick = () => setDay(light.dayT < 0.5);
@@ -175,7 +207,7 @@ setDay(true); setLamps(true);
 const sky = texLoader.load(A + 'sky.jpg');
 sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace;
 scene.background = sky;
-const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+const cubeRT = new THREE.WebGLCubeRenderTarget(PHONE ? 128 : 256, { type: THREE.HalfFloatType });
 const cubeCam = new THREE.CubeCamera(0.1, 300, cubeRT);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envDirty = true, envAt = new THREE.Vector3(1e9, 0, 0), envRT = null;
@@ -193,14 +225,16 @@ function updateEnv() {                             // reflections show the room 
 
 // ── exposure follows what the visitor sees, like an eye: a daylit room with the lamps off is still readable ──
 const meterRT = new THREE.WebGLRenderTarget(32, 18, { type: THREE.FloatType }), meterBuf = new Float32Array(32 * 18 * 4);
-const KEY = 0.32, EXPO = [0.75, 5.0];
-let exposureT = 1, tick = 0;
+const KEY = 0.3, EXPO = [0.75, 9.0];
+let exposureT = 1, tick = 0, canMeter = renderer.extensions.has('EXT_color_buffer_float');
 function meter() {
+  if (!canMeter) return;                           // without float targets the exposure simply stays fixed
   renderer.setRenderTarget(meterRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
   renderer.readRenderTargetPixels(meterRT, 0, 0, 32, 18, meterBuf);
   let sum = 0;
   for (let i = 0; i < meterBuf.length; i += 4) sum += Math.log(0.2126 * meterBuf[i] + 0.7152 * meterBuf[i + 1] + 0.0722 * meterBuf[i + 2] + 1e-3);
   light.seen = Math.exp(sum / (32 * 18));
+  if (!isFinite(light.seen)) { canMeter = false; return; }
   exposureT = Math.min(EXPO[1], Math.max(EXPO[0], KEY / light.seen));
 }
 
@@ -214,26 +248,32 @@ function syncLight() {
 
 // ── load ──
 const draco = new DRACOLoader().setDecoderPath('./vendor/addons/libs/draco/gltf/');
-const gltf = await new Promise((res, rej) => new GLTFLoader().setDRACOLoader(draco).load(A + 'building.glb', res,
+const loader = new GLTFLoader().setDRACOLoader(draco);
+loader.register(p => {                            // phones: decode every model texture straight to 512 px
+  if (PHONE && p.textureLoader.isImageBitmapLoader) p.textureLoader.setOptions({ premultiplyAlpha: 'none', resizeWidth: 512, resizeHeight: 512, resizeQuality: 'medium' });
+  return { name: 'phone_textures' };
+});
+const gltf = await new Promise((res, rej) => loader.load(A + 'building.glb', res,
   e => { if (e.total) $('go').textContent = `Loading… ${Math.round(e.loaded / e.total * 100)}%`; }, rej));
 prepare(gltf.scene);
 scene.add(gltf.scene);
 await Promise.all(meta.floors.map(loadGrid));
 syncLight();
-$('go').disabled = false; $('go').textContent = 'Click to walk';
+$('go').disabled = false; $('go').textContent = PHONE ? 'Tap to walk' : 'Click to walk';
 window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera };    // for testing from the console
 
-function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 78 : 54; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 function outdoors() { return me.f === 0 && !me.well && (me.x < 0 || me.x > 12 || me.s < 0 || me.s > 27.45 || (me.x > 7 && me.s > 13.5)); }
 let last = performance.now(), shown = '';
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-  if (fwd || side) {
-    const v = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN : WALK) * dt / Math.hypot(fwd, side);
+  const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.fy;
+  const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.fx;
+  if (Math.hypot(fwd, side) > 0.08) {
+    const push = Math.hypot(fwd, side), fast = keys.has('ShiftLeft') || keys.has('ShiftRight') || (stick.id !== null && push > 0.98);
+    const v = (fast && !PHONE ? RUN : WALK * (PHONE ? 1.3 : 1)) * dt * Math.min(1, push) / push;
     const dx = (-Math.sin(me.yaw) * fwd + Math.cos(me.yaw) * side) * v, ds = (-Math.cos(me.yaw) * fwd - Math.sin(me.yaw) * side) * v;
     if (!tryMove(me.x + dx, me.s + ds)) { if (!tryMove(me.x + dx, me.s)) tryMove(me.x, me.s + ds); }      // slide along walls
   }
@@ -248,16 +288,16 @@ renderer.setAnimationLoop(now => {
     light.lamp += Math.sign(light.lampT - light.lamp) * Math.min(Math.abs(light.lampT - light.lamp), dt / 0.5);
     syncLight(); envDirty = true;
   }
-  const all = outdoors(), near = me.well ? [me.base, me.base + 1] : [me.f];
+  const out = outdoors(), all = out && !PHONE, near = me.well ? [me.base, me.base + 1] : [me.f];
   for (const o of items) { const f = o.userData.floor; o.visible = all || f === 'out' || near.includes(floorOf[f]); }
   if ((envDirty && !moving) || camera.position.distanceTo(envAt) > 5) updateEnv();
-  if (tick++ % 12 === 0) meter();
-  renderer.toneMappingExposure += (exposureT - renderer.toneMappingExposure) * Math.min(1, dt * 2.5);
+  if (tick++ % (PHONE ? 30 : 12) === 0) meter();
+  renderer.toneMappingExposure += (exposureT - renderer.toneMappingExposure) * Math.min(1, dt * 4);
   renderer.render(scene, camera);
 
   const fl = me.well ? (stairHeight(me.x, me.s) > FH / 2 ? me.base + 1 : me.base) : me.f;
   let best = meta.rects.find(r => floorOf[r.f] === fl && me.x >= r.x0 && me.x <= r.x1 && me.s >= r.s0 && me.s <= r.s1), bd = 5;
   if (!best) for (const r of meta.rooms) if (floorOf[r.f] === fl) { const d = (r.x - me.x) ** 2 + (r.s - me.s) ** 2; if (d < bd) { bd = d; best = r; } }
-  const text = (me.well ? 'STAIRS' : all ? 'OUTSIDE' : best ? `${best.label} ${best.area}` : '') + '|' + NAMES[fl];
+  const text = (me.well ? 'STAIRS' : out ? 'OUTSIDE' : best ? `${best.label} ${best.area}` : '') + '|' + NAMES[fl];
   if (text !== shown) { shown = text; [$('room').textContent, $('floor').textContent] = text.split('|'); }
 });
