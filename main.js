@@ -30,8 +30,10 @@ const uDay = { value: new THREE.Color() }, uLamp = { value: new THREE.Color() };
 const glow = [], items = [], floorOf = { G: 0, 2: 1, 3: 2 };
 
 const texLoader = new THREE.TextureLoader();
-function dataTex(name) {                           // a light map: plain numbers, no mip levels (a third less memory)
-  const t = new THREE.Texture();
+const lmTex = {};
+function dataTex(name) {                           // a light map: plain numbers, no mip levels; one texture per file, shared by its materials
+  if (lmTex[name]) return lmTex[name];
+  const t = lmTex[name] = new THREE.Texture();
   t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
   fetch(A + name).then(r => r.blob())
     .then(b => createImageBitmap(b, PHONE ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' } : {}))
@@ -81,7 +83,6 @@ function prepare(root) {
     let n = o; while (n && !n.userData.kind) n = n.parent;          // a multi-material mesh arrives as a group of parts
     const kind = n ? n.userData.kind : 'sign', src = n || o;
     const one = m => {
-      if (PHONE) for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) { m[k].image?.close?.(); m[k].dispose(); m[k] = null; }
       if (PHONE && m.map && m.map.image instanceof HTMLImageElement && m.map.image.width > 512) {      // older Safari: shrink here
         const c = document.createElement('canvas'); c.width = c.height = 512;
         c.getContext('2d').drawImage(m.map.image, 0, 0, 512, 512); m.map.image = c; m.map.needsUpdate = true;
@@ -249,12 +250,14 @@ function syncLight() {
 // ── load ──
 const draco = new DRACOLoader().setDecoderPath('./vendor/addons/libs/draco/gltf/');
 const loader = new GLTFLoader().setDRACOLoader(draco);
-loader.register(p => {                            // phones: decode every model texture straight to 512 px
+loader.register(p => {                            // phones: colour textures only, decoded straight to 512 px
+  if (PHONE) for (const m of p.json.materials) { delete m.normalTexture; delete m.occlusionTexture; delete m.pbrMetallicRoughness?.metallicRoughnessTexture; }
   if (PHONE && p.textureLoader.isImageBitmapLoader) p.textureLoader.setOptions({ premultiplyAlpha: 'none', resizeWidth: 512, resizeHeight: 512, resizeQuality: 'medium' });
   return { name: 'phone_textures' };
 });
 const gltf = await new Promise((res, rej) => loader.load(A + 'building.glb', res,
-  e => { if (e.total) $('go').textContent = `Loading… ${Math.round(e.loaded / e.total * 100)}%`; }, rej));
+  e => { if (e.total) $('go').textContent = `Loading… ${Math.round(e.loaded / e.total * 100)}%`; }, rej))
+  .catch(e => { $('go').textContent = 'Could not load: ' + (e.message || e); throw e; });
 prepare(gltf.scene);
 scene.add(gltf.scene);
 await Promise.all(meta.floors.map(loadGrid));
