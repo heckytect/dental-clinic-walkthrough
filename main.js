@@ -8,7 +8,7 @@ const A = './assets/';
 const $ = id => document.getElementById(id);
 const meta = await (await fetch(A + 'meta.json')).json();
 const { stair: ST, levels: LV, fh: FH, map: MAP } = meta;
-const NAMES = ['Ground floor · Parking', '2nd floor · Dental clinic', '3rd floor · Dental supplier office'];
+const NAMES = ['Ground floor · Parking', '2nd floor · Dental clinic', '3rd floor · Dental supplier office', '4th floor · Storage, AC plant, event space'];
 
 // tuning: how strongly each baked light shows, and what "night" leaves of the daylight
 const K_DAY = 1.0, K_LAMP = 0.5, NIGHT = new THREE.Color(0.012, 0.018, 0.035), WALK = 1.25, RUN = 2.6, RADIUS = 0.2;
@@ -27,7 +27,7 @@ camera.rotation.order = 'YXZ';
 // ── light state: day 0..1 and lamps 0..1, eased; every material reads these shared uniforms ──
 const light = { day: 1, lamp: 1, dayT: 1, lampT: 1 };
 const uDay = { value: new THREE.Color() }, uLamp = { value: new THREE.Color() };
-const glow = [], items = [], floorOf = { G: 0, 2: 1, 3: 2 };
+const glow = [], items = [], floorOf = Object.fromEntries(meta.floors.map((k, i) => [k, i]));
 
 const texLoader = new THREE.TextureLoader();
 const lmTex = {};
@@ -121,7 +121,9 @@ function solid(f, x, s) {                          // plan coordinates: x east, 
 }
 function blocked(f, x, s) {
   if (solid(f, x, s)) return true;
-  for (let a = 0; a < 8; a++) if (solid(f, x + Math.cos(a * Math.PI / 4) * RADIUS, s + Math.sin(a * Math.PI / 4) * RADIUS)) return true;
+  // the whole disk, not only its rim: walls are drawn as two 1-2 px face lines with a gap between, which a rim-only check can straddle
+  for (let a = 0; a < 8; a++) for (let r = 0.04; r <= RADIUS + 1e-6; r += 0.04)
+    if (solid(f, x + Math.cos(a * Math.PI / 4) * r, s + Math.sin(a * Math.PI / 4) * r)) return true;
   return false;
 }
 const ZL = ST.riser * (ST.n + 1), MID = (ST.nf[1] + ST.sf[0]) / 2;
@@ -145,7 +147,7 @@ function tryMove(x, s) {
     }
   } else if (x >= ST.x0 && me.x < ST.x0 && s > ST.nf[0] && s < ST.sf[1]) {
     const south = s > MID;
-    if (south ? me.f >= 2 : me.f < 1) return false;                         // no stair up from the top floor, none down from the ground
+    if (south ? me.f >= LV.length - 1 : me.f < 1) return false;                         // no stair up from the top floor, none down from the ground
     if (s < ST.nf[0] + r || s > ST.sf[1] - r || Math.abs(s - MID) < 0.05 + r) return false;
     me.well = true; me.base = south ? me.f : me.f - 1;
   } else if (blocked(me.f, x, s)) return false;
@@ -158,7 +160,8 @@ function teleport(f) { Object.assign(me, { x: meta.spawn.x, s: meta.spawn.s, f, 
 const keys = new Set();
 addEventListener('keydown', e => {
   keys.add(e.code);
-  if (e.code === 'Digit1') teleport(0); if (e.code === 'Digit2') teleport(1); if (e.code === 'Digit3') teleport(2);
+  const d = /^Digit(\d)$/.exec(e.code)?.[1];
+  if (d >= 1 && d <= LV.length) teleport(d - 1);
   if (e.code === 'KeyN') setDay(light.dayT < 0.5); if (e.code === 'KeyL') setLamps(light.lampT < 0.5);
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -198,7 +201,7 @@ function setDay(on) { light.dayT = on ? 1 : 0; $('bDay').textContent = on ? 'Day
 function setLamps(on) { light.lampT = on ? 1 : 0; $('bLights').textContent = on ? 'Lights on' : 'Lights off'; $('bLights').classList.toggle('on', on); }
 $('bDay').onclick = () => setDay(light.dayT < 0.5);
 $('bLights').onclick = () => setLamps(light.lampT < 0.5);
-$('bG').onclick = () => teleport(0); $('b2').onclick = () => teleport(1); $('b3').onclick = () => teleport(2);
+meta.floors.forEach((k, i) => { $('b' + k).onclick = () => teleport(i); });
 $('bCredits').onclick = () => { const c = $('credits'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
 $('credits').innerHTML = '<b>3D models</b><br>' + meta.credits.map(c => `${c.title} — ${c.author} (${c.licence})`).join('<br>') +
   '<br><br>Textures, plants, sky: Poly Haven (CC0). Built with three.js (MIT).';

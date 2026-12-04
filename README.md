@@ -1,6 +1,7 @@
 # Dental clinic building — walkable website
 
-A first-person walk through the three floors (ground parking, 2F dental clinic, 3F dental supplier office).
+A first-person walk through the four floors (ground parking, 2F dental clinic, 3F dental supplier office,
+4F storage, AC plant and event space).
 Static files only: no build step, no server code.
 
 **Design concept only — not for construction.**
@@ -18,7 +19,7 @@ then open http://localhost:8765. (Opening `index.html` by double-click does not 
 | W A S D / arrows | walk |
 | Mouse | look (click the page first; Esc releases the mouse) |
 | Shift | walk faster |
-| 1 2 3 | jump to the ground, 2nd or 3rd floor lift lobby |
+| 1 2 3 4 | jump to the ground, 2nd, 3rd or 4th floor lift lobby |
 | N | day / night |
 | L | interior lights on / off |
 
