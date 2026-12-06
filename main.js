@@ -279,7 +279,7 @@ $('go').disabled = false; $('go').textContent = PHONE ? 'Tap to walk' : 'Click t
 // Real steps move the visitor one to one; the walker follows the head through the same collision maps and stairs, so
 // walls and floors behave as on a screen. Walking into a wall cannot be stopped, so the view fades to black instead.
 // Left stick walks further than the room allows, right stick snap-turns 30°, A / B floor up / down, X lights, Y day / night.
-const vr = { init: false, armed: true, btn: {} };
+const vr = { init: false, armed: true, btn: {}, bounds: null };
 const hp = new THREE.Vector3(), hd = new THREE.Vector3();
 function headPose() {                              // head position in the building, and its heading
   camera.updateMatrixWorld(true); camera.getWorldPosition(hp); camera.getWorldDirection(hd);
@@ -294,20 +294,57 @@ function placeHead() {                             // put the head where the wal
   rotateRig(me.yaw - headPose(), hp.x, hp.z); headPose();
   rig.position.x += me.x - hp.x; rig.position.z += me.s - hp.z; rig.position.y = floorUnder();
 }
+function inPoly(P, x, z) {                         // point in the guardian polygon (even-odd)
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+    if ((P[i].z > z) !== (P[j].z > z) && x < (P[j].x - P[i].x) * (z - P[i].z) / (P[j].z - P[i].z) + P[i].x) c = !c;
+  return c;
+}
+function fitRoom() {                               // turn and shift the building so the room the walker is in lies over the guardian's play area
+  const P = vr.bounds, r = P && !me.well && meta.rects.find(r => floorOf[r.f] === me.f && me.x >= r.x0 && me.x <= r.x1 && me.s >= r.s0 && me.s <= r.s1);
+  if (!r) return false;
+  const px = P.reduce((a, p) => a + p.x, 0) / P.length, pz = P.reduce((a, p) => a + p.z, 0) / P.length;
+  const cx = (r.x0 + r.x1) / 2, cs = (r.s0 + r.s1) / 2;
+  const hy = headPose() - rig.rotation.y, h = rig.worldToLocal(hp.clone());          // the head in play-area coordinates
+  let phi = 0, area = Infinity;                    // the play area's own square: the turn of its smallest bounding box, 1° steps
+  for (let d = 0; d < 90; d++) {
+    const q = d * Math.PI / 180, c = Math.cos(q), s = Math.sin(q);
+    const u = P.map(p => p.x * c + p.z * s), v = P.map(p => p.z * c - p.x * s);
+    const A = (Math.max(...u) - Math.min(...u)) * (Math.max(...v) - Math.min(...v));
+    if (A < area) { area = A; phi = q; }
+  }
+  let best = null;
+  for (let k = 0; k < 4; k++) {                    // square to the room's walls: of the four turns keep the one that puts the most of the room inside
+    const a = phi + k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+    const ox = cx - (px * c + pz * s), oz = cs - (-px * s + pz * c);                 // rig position that puts the play-area centre on the room centre
+    const hx = ox + h.x * c + h.z * s, hs = oz - h.x * s + h.z * c;
+    if (blocked(me.f, hx, hs)) continue;           // the head must land where the walker can stand
+    let n = 0;
+    for (let x = r.x0 + 0.1; x < r.x1; x += 0.2) for (let z = r.s0 + 0.1; z < r.s1; z += 0.2)
+      if (inPoly(P, px + (x - cx) * c - (z - cs) * s, pz + (x - cx) * s + (z - cs) * c)) n++;
+    const d = Math.abs(Math.atan2(Math.sin(hy + a - me.yaw), Math.cos(hy + a - me.yaw)));
+    const score = n * (1 - 0.02 * d / Math.PI);    // ties go to the turn closest to the walker's heading
+    if (!best || score > best.score) best = { score, a, ox, oz, hx, hs };
+  }
+  if (!best) return false;
+  rig.rotation.y = best.a; rig.position.set(best.ox, floorUnder(), best.oz);
+  me.x = best.hx; me.s = best.hs; me.yaw = headPose();
+  return true;
+}
 function vrInput() {                               // thumbsticks and face buttons of both controllers (xr-standard mapping)
   const s = renderer.xr.getSession(), inp = { lx: 0, ly: 0, rx: 0 };
   for (const src of s ? s.inputSources : []) {
     const g = src.gamepad; if (!g) continue;
     const ax = g.axes, x = ax.length >= 4 ? ax[2] : ax[0] || 0, y = ax.length >= 4 ? ax[3] : ax[1] || 0, b = i => !!g.buttons[i]?.pressed;
     if (src.handedness === 'left') Object.assign(inp, { lx: x, ly: y, X: b(4), Y: b(5) });
-    else Object.assign(inp, { rx: x, A: b(4), B: b(5) });
+    else Object.assign(inp, { rx: x, A: b(4), B: b(5), R: b(3) });
   }
   return inp;
 }
 function vrStep(dt, inp) {
   if (vr.init) {                                   // the headset's pose reaches the camera during the first VR render: place on the next frame
     if (--vr.init > 0) return;
-    placeHead();
+    fitRoom() || placeHead();
   }
   let yaw = headPose();
   for (let i = 0; i < 60; i++) {                   // real walking: the walker follows the head in 5 cm steps until a wall stops it
@@ -327,8 +364,9 @@ function vrStep(dt, inp) {
   if (Math.abs(inp.rx) > 0.7 && vr.armed) { rotateRig(-Math.sign(inp.rx) * Math.PI / 6, hp.x, hp.z); vr.armed = false; }
   if (Math.abs(inp.rx) < 0.3) vr.armed = true;
   const edge = k => { const e = !!inp[k] && !vr.btn[k]; vr.btn[k] = !!inp[k]; return e; };
-  const up = edge('A'), down = edge('B'), lamps = edge('X'), day = edge('Y');
-  if (up || down) { const f = me.well ? me.base : me.f; teleport(Math.max(0, Math.min(LV.length - 1, f + (up ? 1 : -1)))); placeHead(); }
+  const up = edge('A'), down = edge('B'), lamps = edge('X'), day = edge('Y'), refit = edge('R');
+  if (up || down) { const f = me.well ? me.base : me.f; teleport(Math.max(0, Math.min(LV.length - 1, f + (up ? 1 : -1)))); fitRoom() || placeHead(); }
+  if (refit) fitRoom();                            // right stick press: lay the room you are in over the play area again
   if (lamps) setLamps(light.lampT < 0.5);
   if (day) setDay(light.dayT < 0.5);
   rig.position.y += (floorUnder() - rig.position.y) * Math.min(1, dt * 10);
@@ -350,13 +388,18 @@ if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(
     if (renderer.xr.isPresenting) { renderer.xr.getSession().end(); return; }
     const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     s.addEventListener('end', vrEnd);
+    // the guardian: a page can read the play area the headset shares, not draw or change it; without one, fall back to the plain floor
+    const bf = await s.requestReferenceSpace('bounded-floor').catch(() => null);
+    vr.bounds = bf && bf.boundsGeometry?.length > 2 ? [...bf.boundsGeometry].map(p => ({ x: p.x, z: p.z })) : null;
+    renderer.xr.setReferenceSpaceType(vr.bounds ? 'bounded-floor' : 'local-floor');
     await renderer.xr.setSession(s);
     vr.init = 2; $('start').style.display = 'none';
   };
   $('keys').innerHTML = 'Press <b>Enter VR</b> (top right), then walk for real. Left stick: walk further · right stick: turn · ' +
-    'A / B: floor up / down · X: lights · Y: day / night. Stay inside your play area; the view goes dark if you walk into a wall.';
+    'A / B: floor up / down · X: lights · Y: day / night. The room you are in is laid over your guardian play area; press the right stick ' +
+    'to do it again for the room you have reached. Stay inside your play area; the view goes dark if you walk into a wall.';
 }
-window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera, rig, vrStep, headPose, fade, vr, placeHead };    // for testing from the console
+window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera, rig, vrStep, headPose, fade, vr, placeHead, fitRoom };    // for testing from the console
 
 function resize() { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 78 : 54; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();

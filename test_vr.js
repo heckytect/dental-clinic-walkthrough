@@ -44,6 +44,20 @@
   walkTo(ST.x0 + 0.3, sS); walkTo(xl, sS); walkTo(xl, sN); walkTo(ST.x0 - 0.35, sN);
   for (let i = 0; i < 60; i++) W.vrStep(1 / 30, none);
   ok('real walking up the stairs ends on 3F', me.f === 2 && !me.well && Math.abs(rig.position.y - LV[2]) < 0.02, `f=${me.f}`);
+  // the guardian: the room the walker is in is laid over the play area (fake play areas, in the headset's own coordinates)
+  const rect = (w, d, a, ox, oz) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) =>
+    ({ x: ox + (x * Math.cos(a) + z * Math.sin(a)) / 2, z: oz + (-x * Math.sin(a) + z * Math.cos(a)) / 2 }));
+  const toWorld = p => rig.localToWorld(new V(p.x, 0, p.z));
+  const inRec = p => p.x > 0.18 && p.x < 6.82 && p.z > 22.27 && p.z < 27.27;
+  for (const [name, P] of [['3 x 2.4 m play area', rect(3, 2.4, 0.35, 0.4, -0.3)], ['long 6 x 1.2 m play area', rect(6, 1.2, Math.PI / 6, -0.5, 0.8)]]) {
+    W.teleport(1); Object.assign(me, { x: 5.9, s: 24.4, yaw: 0 }); W.vr.bounds = P;
+    const cx = P.reduce((a, p) => a + p.x, 0) / 4, cz = P.reduce((a, p) => a + p.z, 0) / 4;
+    cam.position.set(cx + 0.2, 1.6, cz - 0.1); cam.rotation.set(0, 1.1, 0);
+    const fitted = W.fitRoom(); cam.getWorldPosition(hp);
+    ok(`guardian: ${name} lies inside the reception`, fitted && P.map(toWorld).every(inRec), P.map(toWorld).map(p => `${f2(p.x)},${f2(p.z)}`).join(' '));
+    ok(`guardian: ${name}, walker at the head`, Math.hypot(hp.x - me.x, hp.z - me.s) < 0.01 && Math.abs(rig.position.y - LV[1]) < 1e-6);
+  }
+  W.vr.bounds = null;
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); W.fade.visible = false; W.teleport(0);
   return out.join('\n');
 })()

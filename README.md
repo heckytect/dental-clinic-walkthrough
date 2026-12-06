@@ -32,6 +32,11 @@ the left stick walks further than the play area allows, the right stick turns 30
 lights and Y day / night. Walking into a wall or furniture darkens the view until you step back. WebXR needs HTTPS (GitHub Pages is fine;
 a plain http address on the local network is not). `test_vr.js` checks the movement code without a headset.
 
+Guardian: on entering VR the site reads the play area the headset shares (WebXR `bounded-floor`) and lays the room you are in over it,
+square to its walls and centred, so the clinic room lines up with your real one. Press the right stick to do it again for the room you have
+walked to; a floor change does it on its own. A page can only read the boundary: drawing or changing it stays in the headset's own setup.
+Without a shared boundary (stationary mode) it falls back to placing you where you stood.
+
 ## Publish on GitHub Pages
 
 1. Create a repository and put the **contents of this `web` folder** at its root (so `index.html` is at the top).
