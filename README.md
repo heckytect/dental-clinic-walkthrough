@@ -25,6 +25,13 @@ then open http://localhost:8765. (Opening `index.html` by double-click does not 
 
 The stairs work: walk up or down them.
 
+## VR (Meta Quest and other WebXR headsets)
+
+Open the site in the headset's browser and press **Enter VR** (it only appears where the browser can do VR). Real steps move you one to one;
+the left stick walks further than the play area allows, the right stick turns 30° at a time, A / B go a floor up / down, X switches the
+lights and Y day / night. Walking into a wall or furniture darkens the view until you step back. WebXR needs HTTPS (GitHub Pages is fine;
+a plain http address on the local network is not). `test_vr.js` checks the movement code without a headset.
+
 ## Publish on GitHub Pages
 
 1. Create a repository and put the **contents of this `web` folder** at its root (so `index.html` is at the top).

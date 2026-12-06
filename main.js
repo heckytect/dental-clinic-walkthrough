@@ -14,8 +14,10 @@ const NAMES = ['Ground floor · Parking', '2nd floor · Dental clinic', '3rd flo
 const K_DAY = 1.0, K_LAMP = 0.5, NIGHT = new THREE.Color(0.012, 0.018, 0.035), WALK = 1.25, RUN = 2.6, RADIUS = 0.2;
 
 // Phones have a fraction of a laptop's graphics memory: smaller textures, no relief maps, one floor of furniture at a time.
-const PHONE = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ antialias: !PHONE, powerPreference: 'high-performance' });
+// A Quest headset's browser gets the phone budget too (one floor of furniture, small textures), but keeps antialiasing.
+const QUEST = /OculusBrowser|Quest/i.test(navigator.userAgent);
+const PHONE = matchMedia('(pointer: coarse)').matches || QUEST;
+const renderer = new THREE.WebGLRenderer({ antialias: !PHONE || QUEST, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.25 : 1.5));
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -23,6 +25,13 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(54, 1, 0.05, 600);      // the video's 20 mm lens at 16:9
 camera.rotation.order = 'YXZ';
+// The camera hangs in a rig. On a screen the rig stays at the origin; in VR the headset moves the camera inside the rig
+// (real walking) and the thumbstick moves and turns the rig itself.
+const rig = new THREE.Group();
+rig.add(camera); scene.add(rig);
+const fade = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12),       // darkens the view when the head goes into a wall
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, depthWrite: false }));
+fade.renderOrder = 999; fade.visible = false; camera.add(fade);
 
 // ── light state: day 0..1 and lamps 0..1, eased; every material reads these shared uniforms ──
 const light = { day: 1, lamp: 1, dayT: 1, lampT: 1 };
@@ -216,7 +225,7 @@ const cubeCam = new THREE.CubeCamera(0.1, 300, cubeRT);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envDirty = true, envAt = new THREE.Vector3(1e9, 0, 0), envRT = null;
 function updateEnv() {                             // reflections show the room the visitor is standing in
-  cubeCam.position.copy(camera.position);
+  camera.getWorldPosition(cubeCam.position);
   const tm = renderer.toneMapping;
   renderer.toneMapping = THREE.NoToneMapping;
   cubeCam.update(renderer, scene);
@@ -224,7 +233,7 @@ function updateEnv() {                             // reflections show the room 
   const next = pmrem.fromCubemap(cubeRT.texture);
   scene.environment = next.texture;
   if (envRT) envRT.dispose();
-  envRT = next; envAt.copy(camera.position); envDirty = false;
+  envRT = next; envAt.copy(cubeCam.position); envDirty = false;
 }
 
 // ── exposure follows what the visitor sees, like an eye: a daylit room with the lamps off is still readable ──
@@ -266,15 +275,99 @@ scene.add(gltf.scene);
 await Promise.all(meta.floors.map(loadGrid));
 syncLight();
 $('go').disabled = false; $('go').textContent = PHONE ? 'Tap to walk' : 'Click to walk';
-window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera };    // for testing from the console
+// ── VR (Meta Quest and other WebXR headsets) ──
+// Real steps move the visitor one to one; the walker follows the head through the same collision maps and stairs, so
+// walls and floors behave as on a screen. Walking into a wall cannot be stopped, so the view fades to black instead.
+// Left stick walks further than the room allows, right stick snap-turns 30°, A / B floor up / down, X lights, Y day / night.
+const vr = { init: false, armed: true, btn: {} };
+const hp = new THREE.Vector3(), hd = new THREE.Vector3();
+function headPose() {                              // head position in the building, and its heading
+  camera.updateMatrixWorld(true); camera.getWorldPosition(hp); camera.getWorldDirection(hd);
+  return Math.atan2(-hd.x, -hd.z);
+}
+function rotateRig(a, px, pz) {                    // turn the rig by a about the vertical through (px, pz)
+  const dx = rig.position.x - px, dz = rig.position.z - pz, c = Math.cos(a), s = Math.sin(a);
+  rig.position.x = px + dx * c + dz * s; rig.position.z = pz - dx * s + dz * c; rig.rotation.y += a;
+}
+function floorUnder() { return me.well ? LV[me.base] + stairHeight(me.x, me.s) : LV[me.f]; }
+function placeHead() {                             // put the head where the walker stands, facing its heading
+  rotateRig(me.yaw - headPose(), hp.x, hp.z); headPose();
+  rig.position.x += me.x - hp.x; rig.position.z += me.s - hp.z; rig.position.y = floorUnder();
+}
+function vrInput() {                               // thumbsticks and face buttons of both controllers (xr-standard mapping)
+  const s = renderer.xr.getSession(), inp = { lx: 0, ly: 0, rx: 0 };
+  for (const src of s ? s.inputSources : []) {
+    const g = src.gamepad; if (!g) continue;
+    const ax = g.axes, x = ax.length >= 4 ? ax[2] : ax[0] || 0, y = ax.length >= 4 ? ax[3] : ax[1] || 0, b = i => !!g.buttons[i]?.pressed;
+    if (src.handedness === 'left') Object.assign(inp, { lx: x, ly: y, X: b(4), Y: b(5) });
+    else Object.assign(inp, { rx: x, A: b(4), B: b(5) });
+  }
+  return inp;
+}
+function vrStep(dt, inp) {
+  if (vr.init) {                                   // the headset's pose reaches the camera during the first VR render: place on the next frame
+    if (--vr.init > 0) return;
+    placeHead();
+  }
+  let yaw = headPose();
+  for (let i = 0; i < 60; i++) {                   // real walking: the walker follows the head in 5 cm steps until a wall stops it
+    const d = Math.hypot(hp.x - me.x, hp.z - me.s);
+    if (d < 0.005) break;
+    const k = Math.min(0.05, d) / d;
+    if (!tryMove(me.x + (hp.x - me.x) * k, me.s + (hp.z - me.s) * k)) break;
+  }
+  const push = Math.hypot(inp.lx, inp.ly);
+  if (push > 0.15) {                               // the left stick carries the whole play area along
+    const fwd = -inp.ly, side = inp.lx, v = WALK * dt * Math.min(1, push) / push;
+    const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) * v, ds = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) * v;
+    const bx = me.x, bs = me.s;
+    if (!tryMove(me.x + dx, me.s + ds)) { if (!tryMove(me.x + dx, me.s)) tryMove(me.x, me.s + ds); }
+    rig.position.x += me.x - bx; rig.position.z += me.s - bs;
+  }
+  if (Math.abs(inp.rx) > 0.7 && vr.armed) { rotateRig(-Math.sign(inp.rx) * Math.PI / 6, hp.x, hp.z); vr.armed = false; }
+  if (Math.abs(inp.rx) < 0.3) vr.armed = true;
+  const edge = k => { const e = !!inp[k] && !vr.btn[k]; vr.btn[k] = !!inp[k]; return e; };
+  const up = edge('A'), down = edge('B'), lamps = edge('X'), day = edge('Y');
+  if (up || down) { const f = me.well ? me.base : me.f; teleport(Math.max(0, Math.min(LV.length - 1, f + (up ? 1 : -1)))); placeHead(); }
+  if (lamps) setLamps(light.lampT < 0.5);
+  if (day) setDay(light.dayT < 0.5);
+  rig.position.y += (floorUnder() - rig.position.y) * Math.min(1, dt * 10);
+  yaw = headPose(); me.yaw = yaw;
+  const off = Math.hypot(hp.x - me.x, hp.z - me.s);          // how far the head has gone where the walker could not follow
+  fade.material.opacity = Math.max(0, Math.min(1, (off - 0.08) / 0.25)); fade.visible = fade.material.opacity > 0.01;
+}
+function vrEnd() {                                 // back to the screen: keep the place and the heading
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); fade.visible = false; me.pitch = 0;
+  me.z = floorUnder() + meta.eye; envDirty = true; resize();
+}
+if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false)) {
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType('local-floor');           // the headset's own floor: real height and real steps
+  const b = document.createElement('button'), sep = document.createElement('span');
+  b.id = 'bVR'; b.className = 'on'; b.textContent = 'Enter VR'; sep.className = 'sep';
+  $('bar').prepend(b, sep);
+  b.onclick = async () => {
+    if (renderer.xr.isPresenting) { renderer.xr.getSession().end(); return; }
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    s.addEventListener('end', vrEnd);
+    await renderer.xr.setSession(s);
+    vr.init = 2; $('start').style.display = 'none';
+  };
+  $('keys').innerHTML = 'Press <b>Enter VR</b> (top right), then walk for real. Left stick: walk further · right stick: turn · ' +
+    'A / B: floor up / down · X: lights · Y: day / night. Stay inside your play area; the view goes dark if you walk into a wall.';
+}
+window.walk = { me, light, teleport, tryMove, blocked, setDay, setLamps, renderer, scene, camera, rig, vrStep, headPose, fade, vr, placeHead };    // for testing from the console
 
-function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 78 : 54; camera.updateProjectionMatrix(); }
+function resize() { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 78 : 54; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 function outdoors() { return me.f === 0 && !me.well && (me.x < 0 || me.x > 12 || me.s < 0 || me.s > 27.45 || (me.x > 7 && me.s > 13.5)); }
 let last = performance.now(), shown = '';
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const inVR = renderer.xr.isPresenting;
+  if (inVR) vrStep(dt, vrInput());
+  else {
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.fy;
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.fx;
   if (Math.hypot(fwd, side) > 0.08) {
@@ -287,6 +380,7 @@ renderer.setAnimationLoop(now => {
   me.z += (target - me.z) * Math.min(1, dt * 10);
   camera.position.set(me.x, me.z, me.s);
   camera.rotation.set(me.pitch, me.yaw, 0);
+  }
 
   const moving = Math.abs(light.day - light.dayT) + Math.abs(light.lamp - light.lampT) > 1e-3;
   if (moving) {
@@ -296,8 +390,8 @@ renderer.setAnimationLoop(now => {
   }
   const out = outdoors(), all = out && !PHONE, near = me.well ? [me.base, me.base + 1] : [me.f];
   for (const o of items) { const f = o.userData.floor; o.visible = all || f === 'out' || near.includes(floorOf[f]); }
-  if ((envDirty && !moving) || camera.position.distanceTo(envAt) > 5) updateEnv();
-  if (tick++ % (PHONE ? 30 : 12) === 0) meter();
+  if (inVR ? envDirty && !moving : (envDirty && !moving) || camera.position.distanceTo(envAt) > 5) updateEnv();      // in VR only on a floor change: a refresh stutters
+  if (!inVR && tick++ % (PHONE ? 30 : 12) === 0) meter();
   renderer.toneMappingExposure += (exposureT - renderer.toneMappingExposure) * Math.min(1, dt * 4);
   renderer.render(scene, camera);
 
