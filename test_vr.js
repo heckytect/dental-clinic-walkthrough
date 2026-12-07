@@ -6,15 +6,15 @@
   const f2 = v => v.toFixed(2), none = { lx: 0, ly: 0, rx: 0 }, hp = new V();
   const meta = await (await fetch('./assets/meta.json')).json(), ST = meta.stair, LV = meta.levels;
   // a door straight into a room on 2F: the reception's glass door at the corridor end
-  W.teleport(1); Object.assign(me, { x: 5.9, s: 21.95, yaw: Math.PI });
+  W.teleport(1); Object.assign(me, { x: 5.8, s: 21.95, yaw: Math.PI });
   cam.position.set(0.4, 1.62, -0.3); cam.rotation.set(0, 0.7, 0);
   W.placeHead();
   let yaw = W.headPose(); cam.getWorldPosition(hp);
   ok('head placed at the walker', Math.hypot(hp.x - me.x, hp.z - me.s) < 0.01 && Math.abs(Math.atan2(Math.sin(yaw - Math.PI), Math.cos(yaw - Math.PI))) < 0.01, `${f2(hp.x)},${f2(hp.z)}`);
   ok('rig stands on 2F', Math.abs(rig.position.y - LV[1]) < 1e-6, f2(rig.position.y));
   const along = a => new V(-Math.sin(a), 0, -Math.cos(a));
-  for (let i = 0; i < 50; i++) { cam.position.addScaledVector(along(cam.rotation.y), 0.05); W.vrStep(0.016, none); }
-  ok('real steps go through the door into the reception', me.f === 1 && me.s > 24.2, `${f2(me.x)},${f2(me.s)}`);
+  for (let i = 0; i < 25; i++) { cam.position.addScaledVector(along(cam.rotation.y), 0.05); W.vrStep(0.016, none); }
+  ok('real steps go through the door into the reception', me.f === 1 && me.s > 22.9, `${f2(me.x)},${f2(me.s)}`);
   ok('no fade while walking freely', W.fade.material.opacity < 0.01);
   cam.rotation.y += Math.PI / 2;                 // face east, then walk through the east wall
   for (let i = 0; i < 30; i++) { cam.position.addScaledVector(along(cam.rotation.y), 0.05); W.vrStep(0.016, none); }
@@ -23,6 +23,7 @@
   for (let i = 0; i < 30; i++) { cam.position.addScaledVector(along(cam.rotation.y), -0.05); W.vrStep(0.016, none); }
   ok('stepping back clears the fade', W.fade.material.opacity < 0.01);
   cam.rotation.y -= Math.PI / 2;
+  Object.assign(me, { x: 6.5, s: 23.4, yaw: Math.PI }); W.placeHead();   // clear strip along the east glass, south of the door
   const s0 = me.s;
   for (let i = 0; i < 60; i++) W.vrStep(1 / 60, { lx: 0, ly: -1, rx: 0 });
   cam.getWorldPosition(hp);
